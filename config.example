@@ -11,9 +11,11 @@
 #   oauth_token        a literal Claude OAuth access token from a full login (sk-ant-oat01-...); wins if both are set
 #   codex_home         a Codex home dir (~/.codex unless you set CODEX_HOME), where the ChatGPT desktop
 #                      app and the codex CLI save your ChatGPT login (read-only)
-#   cursor_dir         Cursor's data dir; shows Grok Bot usage for the Cursor account signed in there.
-#                      Cursor's saved login is encrypted, so macOS asks once to allow access to the
-#                      "Cursor Safe Storage" keychain item (read-only)
+#   grok_bot_dir       Grok Bot's data dir; shows Grok Bot usage for the account it's signed in to.
+#                      Its saved login is encrypted, so macOS asks once to allow access to the
+#                      "Grok Bot Safe Storage" keychain item (read-only); wins over cursor_dir
+#   cursor_dir         Cursor's data dir; shows Grok Bot usage for the Cursor account signed in there
+#                      instead, with the "Cursor Safe Storage" keychain item (read-only)
 
 [default]
 name = "Default"
@@ -32,4 +34,4 @@ codex_home = ~/.codex
 
 [grok]
 name = "Grok"
-cursor_dir = ~/Library/Application Support/Cursor
+grok_bot_dir = ~/Library/Application Support/Grok Bot
