@@ -15,7 +15,7 @@ import {
   formatProfile,
   formatSetupTokenProfile,
 } from "./format";
-import { fetchGrokUsage, resolveGrokToken } from "./grok";
+import { fetchGrokUsage, resolveGrokBotToken, resolveGrokToken } from "./grok";
 import { probeModels, probeUsage } from "./setup-token";
 import { fetchUsage } from "./usage";
 
@@ -37,6 +37,12 @@ async function report(section: Section, label: string): Promise<Report> {
       await resolveCodexCredentials(section.codex_home),
     );
     return { json: codex, text: formatCodexProfile(label, codex) };
+  }
+  if (section.grok_bot_dir) {
+    const grok = await fetchGrokUsage(
+      await resolveGrokBotToken(section.grok_bot_dir),
+    );
+    return { json: grok, text: formatGrokProfile(label, grok) };
   }
   if (section.cursor_dir) {
     const grok = await fetchGrokUsage(
@@ -126,15 +132,17 @@ program
     for (const [name, section] of config) {
       const source = section.codex_home
         ? `codex_home = ${section.codex_home}`
-        : section.cursor_dir
-          ? `cursor_dir = ${section.cursor_dir}`
-          : section.setup_token
-            ? "setup_token"
-            : section.oauth_token
-              ? "oauth_token"
-              : section.claude_config_dir
-                ? `claude_config_dir = ${section.claude_config_dir}`
-                : "(no credentials)";
+        : section.grok_bot_dir
+          ? `grok_bot_dir = ${section.grok_bot_dir}`
+          : section.cursor_dir
+            ? `cursor_dir = ${section.cursor_dir}`
+            : section.setup_token
+              ? "setup_token"
+              : section.oauth_token
+                ? "oauth_token"
+                : section.claude_config_dir
+                  ? `claude_config_dir = ${section.claude_config_dir}`
+                  : "(no credentials)";
       console.log(`${name.padEnd(width)}  ${source}`);
     }
   });

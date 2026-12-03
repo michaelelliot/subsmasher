@@ -23,6 +23,29 @@ private struct GrokBankedResetList: Decodable {
     let resets: [GrokBankedReset]?
 }
 
+/// Grok Bot's `sand-secrets.json`.
+private struct GrokBotSecrets: Decodable {
+    let cursorAccounts: String?
+
+    enum CodingKeys: String, CodingKey {
+        case cursorAccounts = "cursor-accounts"
+    }
+}
+
+/// The JSON in `cursor-accounts`: each account Grok Bot is signed in to, by id, and which one is active.
+private struct GrokBotAccounts: Decodable {
+    struct Account: Decodable {
+        let accessToken: String?
+
+        enum CodingKeys: String, CodingKey {
+            case accessToken = "cursor-access-token"
+        }
+    }
+
+    let active: String?
+    let accounts: [String: Account]?
+}
+
 /// Protobuf JSON writes int64 as a string.
 public struct ProtoInt64: Decodable, Sendable {
     public let value: Int
@@ -41,7 +64,7 @@ public enum GrokAuth {
     static let encryptedPrefix = "cursor-safe-storage:v1:"
 
     /// Reads the token Cursor saved for its signed-in account. Grok Bot is a Cursor app and signs in
-    /// with a Cursor account, but keeps its own copy where it can't be read. Never refreshes it.
+    /// with a Cursor account, so this works when Cursor is signed in to the same one. Never refreshes it.
     public static func resolve(cursorDir: String, now: Date = .now) throws -> String {
         let dir = URL(fileURLWithPath: expandHome(cursorDir)).standardizedFileURL.path
         let database = URL(fileURLWithPath: dir).appending(path: "User/globalStorage/state.vscdb").path
@@ -50,26 +73,68 @@ public enum GrokAuth {
         }
         var token = stored
         if stored.hasPrefix(encryptedPrefix) {
-            guard let password = CredentialStore.readKeychain(service: "Cursor Safe Storage", account: "Cursor Key")
-            else {
-                throw UsageError(
-                    "could not read the \"Cursor Safe Storage\" key from the keychain (allow access when macOS asks)")
-            }
-            token = try decrypt(stored, password: password)
+            token = try decrypt(stored, password: try safeStorageKey(app: "Cursor"))
         }
+        return try unexpired(token, app: "Cursor", now: now)
+    }
+
+    /// Reads the token Grok Bot saved for the account it's signed in to, from `sand-secrets.json` in its data dir. Its
+    /// `cursor-accounts` entry is JSON holding each account's tokens, encrypted with the "Grok Bot Safe Storage" key.
+    /// Never refreshes it.
+    static func resolve(
+        grokBotDir: String, now: Date = .now,
+        readKey: () throws -> String = { try safeStorageKey(app: "Grok Bot") }
+    ) throws -> String {
+        let dir = URL(fileURLWithPath: expandHome(grokBotDir)).standardizedFileURL.path
+        let accounts: GrokBotAccounts
+        do {
+            let file = URL(fileURLWithPath: dir).appending(path: "sand-secrets.json")
+            let secrets = try JSONDecoder().decode(GrokBotSecrets.self, from: Data(contentsOf: file))
+            accounts = try JSONDecoder().decode(GrokBotAccounts.self, from: Data((secrets.cursorAccounts ?? "{}").utf8))
+        } catch {
+            throw UsageError("no Grok Bot data found in \(dir)")
+        }
+        guard let active = accounts.active, let stored = accounts.accounts?[active]?.accessToken, !stored.isEmpty else {
+            throw UsageError("no Grok Bot login found in \(dir) (sign in to Grok Bot)")
+        }
+        return try unexpired(try decrypt(stored, password: try readKey(), app: "Grok Bot"), app: "Grok Bot", now: now)
+    }
+
+    static func safeStorageKey(app: String) throws -> String {
+        guard let password = CredentialStore.readKeychain(service: "\(app) Safe Storage", account: "\(app) Key") else {
+            throw UsageError(
+                "could not read the \"\(app) Safe Storage\" key from the keychain (allow access when macOS asks)")
+        }
+        return password
+    }
+
+    static func unexpired(_ token: String, app: String, now: Date) throws -> String {
         if let expiresAt = jwtExpiry(token), expiresAt <= now {
             let when = expiresAt.formatted(date: .abbreviated, time: .shortened)
-            throw UsageError("access token expired \(when) (open Cursor to refresh it)")
+            throw UsageError("access token expired \(when) (open \(app) to refresh it)")
         }
         return token
     }
 
     static func readStoredToken(database: String, dir: String) throws -> String? {
+        do {
+            return try queryAccessToken(database, dir: dir)
+        } catch {
+            // Cursor keeps state.vscdb in WAL mode, which a read-only connection can't open while Cursor isn't running,
+            // as the -wal file is gone. Everything is in the main file then, so it's read as immutable instead.
+            guard !FileManager.default.fileExists(atPath: database + "-wal") else { throw error }
+            let immutable = URL(fileURLWithPath: database).absoluteString + "?immutable=1"
+            return try queryAccessToken(immutable, dir: dir)
+        }
+    }
+
+    /// `filename` is a path or a `file:` URI.
+    private static func queryAccessToken(_ filename: String, dir: String) throws -> String? {
         var db: OpaquePointer?
         defer { sqlite3_close(db) }
         var statement: OpaquePointer?
         defer { sqlite3_finalize(statement) }
-        guard sqlite3_open_v2(database, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK,
+        guard sqlite3_open_v2(filename, &db, SQLITE_OPEN_READONLY | SQLITE_OPEN_URI, nil) == SQLITE_OK,
             sqlite3_busy_timeout(db, 2000) == SQLITE_OK,
             sqlite3_prepare_v2(
                 db, "SELECT value FROM ItemTable WHERE key = 'cursorAuth/accessToken'", -1, &statement, nil)
@@ -79,11 +144,13 @@ public enum GrokAuth {
         return String(cString: text)
     }
 
-    /// Cursor encrypts its tokens with Electron safeStorage: "v10" + AES-128-CBC, keyed by
-    /// PBKDF2(the "Cursor Safe Storage" keychain password, "saltysalt", 1003 rounds).
-    static func decrypt(_ stored: String, password: String) throws -> String {
-        let failure = UsageError("could not decrypt Cursor's saved login")
-        guard let blob = Data(base64Encoded: String(stored.dropFirst(encryptedPrefix.count))), blob.count > 3 else {
+    /// Cursor and Grok Bot encrypt their tokens with Electron safeStorage: base64 of "v10" + AES-128-CBC, keyed by
+    /// PBKDF2(the app's "<name> Safe Storage" keychain password, "saltysalt", 1003 rounds). Cursor also prefixes the
+    /// base64 with `encryptedPrefix`.
+    static func decrypt(_ stored: String, password: String, app: String = "Cursor") throws -> String {
+        let failure = UsageError("could not decrypt \(app)'s saved login")
+        let base64 = stored.hasPrefix(encryptedPrefix) ? String(stored.dropFirst(encryptedPrefix.count)) : stored
+        guard let blob = Data(base64Encoded: base64), blob.count > 3 else {
             throw failure
         }
         let salt = Array("saltysalt".utf8)

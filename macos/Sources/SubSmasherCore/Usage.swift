@@ -131,6 +131,10 @@ func fetchReport(for profile: Profile, trigger: RefreshTrigger) async -> Profile
             let creds = try CodexAuth.resolve(codexHome: codexHome)
             let (usage, resetCredits) = try await CodexClient.fetch(creds)
             result = .success(ProfileUsage(codex: usage, resetCredits: resetCredits))
+        } else if let grokBotDir = profile.values["grok_bot_dir"], !grokBotDir.isEmpty {
+            let token = try GrokAuth.resolve(grokBotDir: grokBotDir)
+            let (usage, bankedResets) = try await GrokClient.fetch(token: token)
+            result = .success(ProfileUsage(grok: usage, bankedResets: bankedResets))
         } else if let cursorDir = profile.values["cursor_dir"], !cursorDir.isEmpty {
             let token = try GrokAuth.resolve(cursorDir: cursorDir)
             let (usage, bankedResets) = try await GrokClient.fetch(token: token)

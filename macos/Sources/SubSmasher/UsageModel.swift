@@ -31,7 +31,7 @@ final class UsageModel {
     ]
     private static let configTemplate = """
         # SubSmasher profiles: one [section] per account.
-        # Keys: name (optional label), and setup_token, claude_config_dir, oauth_token, codex_home or cursor_dir.
+        # Keys: name (optional label), and setup_token, claude_config_dir, oauth_token, codex_home, grok_bot_dir or cursor_dir.
 
         [default]
         claude_config_dir = ~/.claude
