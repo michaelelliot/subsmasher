@@ -50,13 +50,13 @@ struct HistoryTests {
         #expect(history.samples.isEmpty)
     }
 
-    @Test func forgetsSamplesOlderThanAYear() {
+    @Test func keepsSamplesForever() {
         var history = UsageHistory()
         history.record(
             [Self.report("a", Self.usage(weekly: 10)), Self.report("b", Self.usage(weekly: 20))], at: Self.start)
-        let later = 366 * 24 * 60 + 1.0
+        let later = 3 * 366 * 24 * 60.0
         history.record([Self.report("a", Self.usage(weekly: 30))], at: Self.at(later))
-        #expect(history.samples == ["a": Self.samples([(later, 30)])])
+        #expect(history.samples == ["a": Self.samples([(0, 10), (later, 30)]), "b": Self.samples([(0, 20)])])
     }
 
     @Test func weeklyUsageIsTheLimitAcrossAllModels() throws {
@@ -141,5 +141,31 @@ struct HistoryTests {
         try history.save(to: url)
         #expect(UsageHistory.load(from: url) == history)
         #expect(UsageHistory.load(from: directory.appending(path: "missing.json")) == UsageHistory())
+    }
+
+    @Test func movesAsideAFileItCantRead() throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "subsmasher-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let url = directory.appending(path: "history.json")
+        let unreadable = Data(#"{"samples":{"a":[{"t":0}]}}"#.utf8)
+        try unreadable.write(to: url)
+        #expect(UsageHistory.load(from: url) == UsageHistory())
+        let files = try FileManager.default.contentsOfDirectory(atPath: directory.path)
+        #expect(files.count == 1 && files[0].hasPrefix("history-unreadable-") && files[0].hasSuffix(".json"))
+        #expect(try Data(contentsOf: directory.appending(path: files[0])) == unreadable)
+    }
+
+    @Test func leavesAFileFromALaterVersionAlone() throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "subsmasher-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appending(path: "history.json")
+        try UsageHistory(samples: ["a": Self.samples([(0, 10)])]).save(to: url)
+        let saved = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any]
+        #expect(saved?["v"] as? Int == UsageHistory.format)
+        let later = Data(#"{"v":\#(UsageHistory.format + 1),"samples":{"a":[{"t":0,"p":10,"s":5}]}}"#.utf8)
+        try later.write(to: url)
+        #expect(UsageHistory.load(from: url) == nil)
+        #expect(try Data(contentsOf: url) == later)
     }
 }

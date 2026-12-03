@@ -1,7 +1,7 @@
 import Foundation
 
-/// Each account's weekly usage over the last year. None of the APIs return past usage, so the app records it at each
-/// refresh and keeps it in a file.
+/// Each account's weekly usage. None of the APIs return past usage, so the app records it at each refresh and keeps it
+/// in a file for good.
 public struct UsageHistory: Sendable, Equatable, Codable {
     public struct Sample: Sendable, Equatable, Codable {
         public let date: Date
@@ -25,8 +25,6 @@ public struct UsageHistory: Sendable, Equatable, Codable {
         public let isGap: Bool
     }
 
-    /// A year, and a day to spare.
-    public static let retention: TimeInterval = 366 * 24 * 60 * 60
     /// Samples newer than this are all kept. Older ones are thinned to one an hour, so a year of refreshes isn't
     /// 100,000 samples an account.
     static let fullDetail: TimeInterval = 7 * 24 * 60 * 60
@@ -35,6 +33,10 @@ public struct UsageHistory: Sendable, Equatable, Codable {
     /// The shortest gap: samples further apart than this, as when the Mac was asleep or the account couldn't be read,
     /// have unknown usage between them.
     public static let hour: TimeInterval = 60 * 60
+    /// The file's format, saved as "v". Raise it whenever a version saves anything an older one would drop, so older
+    /// versions leave the file alone rather than save over it. Versions before 0.3.1 don't check it, so a format they
+    /// can't read safely belongs in a file with a new name.
+    static let format = 1
 
     /// Oldest first, by profile id.
     public private(set) var samples: [String: [Sample]]
@@ -43,8 +45,23 @@ public struct UsageHistory: Sendable, Equatable, Codable {
         self.samples = samples
     }
 
-    /// Adds each account's weekly usage, if it was read in this refresh, forgets samples more than a year old, and
-    /// thins those more than a week old.
+    enum CodingKeys: String, CodingKey {
+        case samples
+        case format = "v"
+    }
+
+    public init(from decoder: Decoder) throws {
+        samples = try decoder.container(keyedBy: CodingKeys.self).decode([String: [Sample]].self, forKey: .samples)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(samples, forKey: .samples)
+        try container.encode(Self.format, forKey: .format)
+    }
+
+    /// Adds each account's weekly usage, if it was read in this refresh, and thins samples more than a week old. None
+    /// are dropped for their age alone, even from before the year the chart shows.
     public mutating func record(_ reports: [ProfileReport], at now: Date) {
         let date = Date(timeIntervalSince1970: now.timeIntervalSince1970.rounded())
         for report in reports {
@@ -55,12 +72,8 @@ public struct UsageHistory: Sendable, Equatable, Codable {
             if let last = samples[report.id]?.last, date.timeIntervalSince(last.date) < Self.spacing { continue }
             samples[report.id, default: []].append(Sample(date: date, percent: (percent * 10).rounded() / 10))
         }
-        let oldest = now.addingTimeInterval(-Self.retention)
         let detailed = now.addingTimeInterval(-Self.fullDetail)
-        samples = samples.compactMapValues { samples in
-            let kept = Self.thinned(Array(samples.drop { $0.date < oldest }), before: detailed)
-            return kept.isEmpty ? nil : kept
-        }
+        samples = samples.mapValues { Self.thinned($0, before: detailed) }
     }
 
     /// Drops samples from before `cutoff` that are less than an hour after the last one kept, unless the next one is
@@ -135,11 +148,23 @@ public struct UsageHistory: Sendable, Equatable, Codable {
         URL.applicationSupportDirectory.appending(path: "SubSmasher/history.json")
     }
 
-    /// Empty when the file is missing or can't be read.
-    public static func load(from url: URL) -> UsageHistory {
+    /// The saved history, or empty when there's none yet. A file that doesn't decode is moved aside as
+    /// `history-unreadable-<time>.json` and history starts again. Nil, so the file must be left alone and not saved
+    /// over, when it's from a later version or can't be read or moved.
+    public static func load(from url: URL) -> UsageHistory? {
+        guard let data = try? Data(contentsOf: url) else {
+            return FileManager.default.fileExists(atPath: url.path) ? nil : UsageHistory()
+        }
+        struct Header: Decodable { let v: Int? }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .secondsSince1970
-        return (try? Data(contentsOf: url)).flatMap { try? decoder.decode(Self.self, from: $0) } ?? UsageHistory()
+        if let version = (try? decoder.decode(Header.self, from: data))?.v, version > format { return nil }
+        if let history = try? decoder.decode(Self.self, from: data) { return history }
+        let stamp = Int(Date.now.timeIntervalSince1970)
+        let aside = url.deletingLastPathComponent()
+            .appending(path: "\(url.deletingPathExtension().lastPathComponent)-unreadable-\(stamp).json")
+        do { try FileManager.default.moveItem(at: url, to: aside) } catch { return nil }
+        return UsageHistory()
     }
 
     public func save(to url: URL) throws {

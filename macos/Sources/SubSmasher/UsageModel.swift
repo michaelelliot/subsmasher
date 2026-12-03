@@ -11,6 +11,8 @@ final class UsageModel {
     private(set) var isRefreshing = false
     private(set) var lastUpdated: Date?
     private(set) var history = UsageHistory()
+    /// False when history.json is from a later version or can't be read, so this session's history isn't saved over it.
+    private var savesHistory = true
     /// Profiles left off the history chart, and their lines' colours there as "#RRGGBB". Kept in UserDefaults, like
     /// the order.
     private(set) var hiddenFromHistory: Set<String> = []
@@ -39,7 +41,9 @@ final class UsageModel {
     init() {
         Self.adoptAgentUsageDefaults()
         let defaults = UserDefaults.standard
-        history = UsageHistory.load(from: UsageHistory.defaultURL)
+        let saved = UsageHistory.load(from: UsageHistory.defaultURL)
+        history = saved ?? UsageHistory()
+        savesHistory = saved != nil
         hiddenFromHistory = Set(defaults.stringArray(forKey: Self.hiddenFromHistoryKey) ?? [])
         historyColors = defaults.dictionary(forKey: Self.historyColorsKey) as? [String: String] ?? [:]
         Task { await refreshLoop() }
@@ -115,7 +119,7 @@ final class UsageModel {
         updated.record(fetched, at: .now)
         if updated != history {
             history = updated
-            try? history.save(to: UsageHistory.defaultURL)
+            if savesHistory { try? history.save(to: UsageHistory.defaultURL) }
         }
         let colors = Self.assigningColors(to: fetched.map(\.id), in: historyColors)
         if colors != historyColors {
