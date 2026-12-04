@@ -28,6 +28,12 @@ struct MenuWindowAnchorTests {
         #expect(MenuWindowAnchor.origin(for: frame, screen: builtIn, icons: Self.icons) == NSPoint(x: 776, y: 176))
     }
 
+    @Test func ignoresWhereTheIconsWindowSaysItIsVertically() {
+        let lowered = Self.icons.map { $0.offsetBy(dx: 0, dy: -21) }
+        let frame = NSRect(x: 2058, y: 1154, width: 320, height: 605)
+        #expect(MenuWindowAnchor.origin(for: frame, screen: Self.rightScreen, icons: lowered) == NSPoint(x: 2058, y: 1188))
+    }
+
     @Test func leavesTheWindowAloneWithNoIconOnItsScreen() {
         let frame = NSRect(x: 2058, y: 1188, width: 320, height: 605)
         #expect(MenuWindowAnchor.origin(for: frame, screen: Self.rightScreen, icons: [Self.icons[1]]) == nil)
