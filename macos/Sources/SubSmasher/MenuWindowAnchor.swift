@@ -35,23 +35,31 @@ struct MenuWindowAnchor: NSViewRepresentable {
             ]
             observers = names.map { name in
                 NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak window] _ in
-                    MainActor.assumeIsolated { window.map { Self.anchor($0, after: name.rawValue) } }
+                    MainActor.assumeIsolated { if let window { Self.anchor(window, after: name.rawValue) } }
                 }
             }
             Self.anchor(window, after: "attaching")
         }
 
+        /// Logs each open and each move, so a misplaced menu can be explained afterwards.
         private static func anchor(_ window: NSWindow, after event: String) {
-            guard let screen = window.screen else { return }
-            let icons = NSApp.windows.filter { $0.className == "NSStatusBarWindow" }.map(\.frame)
-            let iconList = icons.map(NSStringFromRect).joined(separator: ", ")
-            guard let origin = MenuWindowAnchor.origin(for: window.frame, screen: screen.frame, icons: icons) else {
-                log.notice("No menu bar icon on \(NSStringFromRect(screen.frame), privacy: .public) after \(event, privacy: .public); icons: \(iconList, privacy: .public)")
+            let frame = NSStringFromRect(window.frame)
+            guard let screen = window.screen else {
+                log.notice("\(event, privacy: .public): the menu at \(frame, privacy: .public) is on no screen")
                 return
             }
-            guard origin != window.frame.origin else { return }
-            log.notice("Moved the menu from \(NSStringFromRect(window.frame), privacy: .public) to \(NSStringFromPoint(origin), privacy: .public) after \(event, privacy: .public), visible: \(window.isVisible, privacy: .public); icons: \(iconList, privacy: .public)")
-            window.setFrameOrigin(origin)
+            let icons = NSApp.windows.filter { $0.className == "NSStatusBarWindow" }.map(\.frame)
+            let origin = MenuWindowAnchor.origin(for: window.frame, screen: screen.frame, icons: icons)
+            let moves = origin.map { $0 != window.frame.origin } ?? false
+            if moves || origin == nil || event == "attaching" || event == NSWindow.didBecomeKeyNotification.rawValue {
+                log.notice("""
+                    \(event, privacy: .public): the menu at \(frame, privacy: .public) belongs at \
+                    \(origin.map(NSStringFromPoint) ?? "no icon on its screen", privacy: .public), \
+                    visible: \(window.isVisible, privacy: .public), screen: \(NSStringFromRect(screen.frame), privacy: .public), \
+                    icons: \(icons.map(NSStringFromRect).joined(separator: ", "), privacy: .public)
+                    """)
+            }
+            if moves, let origin { window.setFrameOrigin(origin) }
         }
     }
 }
