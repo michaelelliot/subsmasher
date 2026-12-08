@@ -107,12 +107,27 @@ printf '{"status": "ERROR", "error": "%s"}' "$result"`;
     });
   });
 
-  test("stops agy when it takes too long", async () => {
-    await withAgy("exec sleep 10", async (agy) => {
-      await expect(fetchGeminiUsage(agy, { timeout: 200 })).rejects.toThrow(
-        "agy usage timed out after 0.2s",
-      );
-    });
+  test("kills agy and what it started when it takes too long", async () => {
+    await withAgy(
+      `[ "$1" = usage ] || exit 0; trap '' TERM; sleep 10 & echo $! > "$0.child"; wait`,
+      async (agy) => {
+        Bun.spawnSync([agy]);
+        await expect(fetchGeminiUsage(agy, { timeout: 500 })).rejects.toThrow(
+          "agy usage timed out after 0.5s",
+        );
+        const child = Number(await Bun.file(`${agy}.child`).text());
+        const alive = () => {
+          try {
+            return process.kill(child, 0);
+          } catch {
+            return false;
+          }
+        };
+        const deadline = Date.now() + 2000;
+        while (alive() && Date.now() < deadline) await Bun.sleep(10);
+        expect(alive()).toBe(false);
+      },
+    );
   });
 
   test("reports agy missing", async () => {

@@ -96,7 +96,7 @@ extension ProfileUsage {
             let name = (group.name ?? "").replacingOccurrences(
                 of: " models", with: "", options: [.caseInsensitive, .anchored, .backwards])
             let isGemini = name.lowercased().hasPrefix("gemini")
-            let rows = [("5h", "Session (5h)"), ("weekly", "Weekly")].compactMap { window, label -> UsageRow? in
+            let groupRows = [("5h", "Session (5h)"), ("weekly", "Weekly")].compactMap { window, label -> UsageRow? in
                 guard let bucket = group.buckets?.first(where: { $0.window == window }),
                     let remaining = bucket.remainingFraction
                 else { return nil }
@@ -104,7 +104,7 @@ extension ProfileUsage {
                 return UsageRow(
                     label: isGemini ? label : "\(label) \(name)", percent: (1 - remaining) * 100, resetsAt: resetsAt)
             }
-            return isGemini || rows.contains { $0.resetsAt != nil } ? rows : []
+            return isGemini || groupRows.contains { $0.resetsAt != nil } ? groupRows : []
         }
         self.init(subscriptionType: nil, rows: rows, extraUsage: nil, credits: nil, resets: nil)
     }

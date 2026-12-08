@@ -45,17 +45,15 @@ public enum GeminiClient {
             return FileManager.default.isExecutableFile(atPath: path) ? path : nil
         }
         let home = NSHomeDirectory()
-        let dirs =
-            (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":").map(String.init)
-            + ["\(home)/.local/bin", "/opt/homebrew/bin", "/usr/local/bin"]
-        return dirs.map { "\($0)/\(agy)" }.first { FileManager.default.isExecutableFile(atPath: $0) }
+        return findCommand(agy, installDirs: ["\(home)/.local/bin", "/opt/homebrew/bin", "/usr/local/bin"])
     }
 
     /// Runs `agy usage --json`, which reads the plan usage of the Google account agy is signed in to, without calling a
     /// model, and refreshes that sign-in itself. It runs in a private dir, with stdin closed and without the API keys
     /// agy would use instead. Once the sign-in has ended agy would open a browser to sign in again, so `open`,
     /// `xdg-open` and `$BROWSER` there are scripts that fail. Blocks while agy runs, for up to `timeout`, so call it
-    /// off the main actor.
+    /// off the main actor. agy ignores SIGTERM, so past `timeout` it is killed with SIGKILL, along with anything it
+    /// started.
     public static func fetch(
         agy: String, timeout: TimeInterval = 60,
         environment: [String: String] = ProcessInfo.processInfo.environment
@@ -105,7 +103,7 @@ public enum GeminiClient {
             }
         }
         if exited.wait(timeout: .now() + timeout) == .timedOut {
-            process.terminate()
+            kill(-process.processIdentifier, SIGKILL)
             throw UsageError("agy usage timed out after \(String(format: "%g", timeout))s")
         }
         _ = reads.wait(timeout: .now() + 5)
@@ -116,9 +114,7 @@ public enum GeminiClient {
 
     /// The report, or why there isn't one, from what agy printed and its exit status.
     static func report(stdout: Data, stderr: Data, status: Int32) throws -> GeminiReport {
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-        let report = try? decoder.decode(GeminiReport.self, from: stdout)
+        let report = try? snakeCaseDecoder.decode(GeminiReport.self, from: stdout)
         if let report, report.status == "SUCCESS" { return report }
         let error = report?.error?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let errors = String(decoding: stderr, as: UTF8.self)

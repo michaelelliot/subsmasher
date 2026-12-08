@@ -117,12 +117,9 @@ public enum CredentialStore {
     static func findClaude(claudePath: String?) -> String? {
         if let claudePath, !claudePath.isEmpty { return expandHome(claudePath) }
         let home = NSHomeDirectory()
-        let onPath = (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":").map { "\($0)/claude" }
-        let installed = [
-            "\(home)/.local/bin/claude", "\(home)/.claude/local/claude", "/opt/homebrew/bin/claude",
-            "/usr/local/bin/claude",
-        ]
-        return (onPath + installed).first { FileManager.default.isExecutableFile(atPath: $0) }
+        return findCommand(
+            "claude",
+            installDirs: ["\(home)/.local/bin", "\(home)/.claude/local", "/opt/homebrew/bin", "/usr/local/bin"])
     }
 
     /// Runs Claude Code's `/cost` command, which makes it refresh an expired access token and save the new one

@@ -321,7 +321,9 @@ function geminiRows(report: GeminiReport): Row[] {
           label: isGemini ? label : `${label} ${name}`,
           percent: (1 - bucket.remaining_fraction) * 100,
           resetsAt:
-            Date.parse(bucket.reset_time ?? "") > 0 ? bucket.reset_time! : null,
+            bucket.reset_time && Date.parse(bucket.reset_time) > 0
+              ? bucket.reset_time
+              : null,
         },
       ];
     });

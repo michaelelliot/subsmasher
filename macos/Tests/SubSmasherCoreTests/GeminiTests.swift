@@ -135,12 +135,18 @@ struct GeminiTests {
         #expect(throws: UsageError("agy usage failed: boom")) { try GeminiClient.fetch(agy: agy.path) }
     }
 
-    @Test func stopsAgyThatTakesTooLong() throws {
-        let agy = try Self.agy("exec sleep 10")
+    @Test func killsAgyAndWhatItStartedWhenItTakesTooLong() throws {
+        let agy = try Self.agy(#"[ "$1" = usage ] || exit 0; trap '' TERM; sleep 10 & echo $! > "$0.child"; wait"#)
         defer { try? FileManager.default.removeItem(at: agy.deletingLastPathComponent()) }
-        #expect(throws: UsageError("agy usage timed out after 0.2s")) {
-            try GeminiClient.fetch(agy: agy.path, timeout: 0.2)
+        try Process.run(agy, arguments: []).waitUntilExit()
+        #expect(throws: UsageError("agy usage timed out after 0.5s")) {
+            try GeminiClient.fetch(agy: agy.path, timeout: 0.5)
         }
+        let written = try String(contentsOf: agy.appendingPathExtension("child"), encoding: .utf8)
+        let child = try #require(Int32(written.trimmingCharacters(in: .whitespacesAndNewlines)))
+        let deadline = Date.now + 2
+        while kill(child, 0) == 0, Date.now < deadline { usleep(10_000) }
+        #expect(kill(child, 0) == -1)
     }
 
     @Test func reportsAgyMissing() {
