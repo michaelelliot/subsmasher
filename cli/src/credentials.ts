@@ -187,7 +187,7 @@ export async function resolveCredentials(
     return { token: section.oauth_token, source: "oauth_token" };
   if (!section.claude_config_dir)
     throw new Error(
-      "section needs setup_token, claude_config_dir, oauth_token, codex_home, grok_bot_dir or cursor_dir",
+      "section needs setup_token, claude_config_dir, oauth_token, codex_home, grok_bot_dir, cursor_dir or agy",
     );
 
   const configDir = resolve(expandHome(section.claude_config_dir));

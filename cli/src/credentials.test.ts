@@ -62,7 +62,7 @@ describe("resolveCredentials", () => {
 
   test("rejects a section with no credential keys", async () => {
     await expect(resolveCredentials({})).rejects.toThrow(
-      "needs setup_token, claude_config_dir, oauth_token, codex_home, grok_bot_dir or cursor_dir",
+      "needs setup_token, claude_config_dir, oauth_token, codex_home, grok_bot_dir, cursor_dir or agy",
     );
   });
 

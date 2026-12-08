@@ -87,7 +87,8 @@ public enum CredentialStore {
         }
         guard let dir = profile.values["claude_config_dir"], !dir.isEmpty else {
             throw UsageError(
-                "section needs setup_token, claude_config_dir, oauth_token, codex_home, grok_bot_dir or cursor_dir")
+                "section needs setup_token, claude_config_dir, oauth_token, codex_home, grok_bot_dir, cursor_dir or agy"
+            )
         }
 
         let configDir = URL(fileURLWithPath: expandHome(dir)).standardizedFileURL.path

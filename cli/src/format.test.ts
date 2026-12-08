@@ -6,9 +6,11 @@ import {
   formatCodexProfile,
   formatDuration,
   formatError,
+  formatGeminiProfile,
   formatGrokProfile,
   formatProfile,
 } from "./format";
+import type { GeminiReport } from "./gemini";
 import type { Usage } from "./usage";
 
 const NOW = Date.parse("2026-10-28T15:30:00Z");
@@ -248,6 +250,112 @@ describe("formatGrokProfile", () => {
     const usage = { usagePercent: 5, usesPooledEnterpriseAllowance: true };
     expect(formatGrokProfile("g", { usage, banked_resets: null }, PLAIN)).toBe(
       "[g]\n  no plan usage limits reported",
+    );
+  });
+});
+
+describe("formatGeminiProfile", () => {
+  // Trimmed from a real `agy usage --json` report.
+  const report: GeminiReport = {
+    status: "SUCCESS",
+    command: {
+      data: {
+        groups: [
+          {
+            name: "Gemini Models",
+            buckets: [
+              {
+                window: "weekly",
+                remaining_fraction: 0.989983320236206,
+                reset_time: "2026-12-15T08:20:16Z",
+              },
+              {
+                window: "5h",
+                remaining_fraction: 0.9899333119392395,
+                reset_time: "2026-12-08T13:20:16Z",
+              },
+            ],
+          },
+          {
+            name: "Claude and GPT models",
+            buckets: [
+              {
+                window: "weekly",
+                remaining_fraction: 1,
+                reset_time: "1970-01-01T00:00:00Z",
+              },
+              {
+                window: "5h",
+                remaining_fraction: 1,
+                reset_time: "1970-01-01T00:00:00Z",
+              },
+            ],
+          },
+        ],
+      },
+    },
+  };
+  const options = { now: Date.parse("2026-12-08T08:23:00Z"), color: false };
+
+  test("renders the Gemini limits, leaving out a group that hasn't been used", () => {
+    expect(formatGeminiProfile("Gemini", report, options)).toBe(
+      [
+        "[Gemini]",
+        "  Session (5h)  ░░░░░░░░░░░░░░░░░░░░   1%  resets in 4h 57m",
+        "  Weekly        ░░░░░░░░░░░░░░░░░░░░   1%  resets in 6d 23h",
+      ].join("\n"),
+    );
+  });
+
+  test("shows unused Gemini limits as 0%, and another group once it's used", () => {
+    const groups = report.command!.data!.groups!;
+    const used: GeminiReport = {
+      status: "SUCCESS",
+      command: {
+        data: {
+          groups: [
+            {
+              ...groups[0],
+              buckets: [
+                {
+                  window: "5h",
+                  remaining_fraction: 1,
+                  reset_time: "1970-01-01T00:00:00Z",
+                },
+                {
+                  window: "weekly",
+                  remaining_fraction: 1,
+                  reset_time: "1970-01-01T00:00:00Z",
+                },
+              ],
+            },
+            {
+              ...groups[1],
+              buckets: [
+                {
+                  window: "5h",
+                  remaining_fraction: 1,
+                  reset_time: "1970-01-01T00:00:00Z",
+                },
+                {
+                  window: "weekly",
+                  remaining_fraction: 0.25,
+                  reset_time: "2026-12-10T08:23:00Z",
+                },
+              ],
+            },
+          ],
+        },
+      },
+    };
+    expect(formatGeminiProfile("g", used, options)).toBe(
+      [
+        "[g]",
+        "  Session (5h)                 ░░░░░░░░░░░░░░░░░░░░   0%",
+        "  Weekly                       ░░░░░░░░░░░░░░░░░░░░   0%",
+        "  Session (5h) Claude and GPT  ░░░░░░░░░░░░░░░░░░░░   0%",
+        "  Weekly Claude and GPT        ███████████████░░░░░  75%  resets in 2d 0h",
+      ].join("\n"),
     );
   });
 });

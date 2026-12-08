@@ -89,6 +89,28 @@ extension ProfileUsage {
 }
 
 extension ProfileUsage {
+    /// Rows for the Gemini models' limits, labelled like other accounts' and always shown, and for another group's, such
+    /// as Claude and GPT, once some of it has been used.
+    init(gemini report: GeminiReport) {
+        let rows = (report.command?.data?.groups ?? []).flatMap { group -> [UsageRow] in
+            let name = (group.name ?? "").replacingOccurrences(
+                of: " models", with: "", options: [.caseInsensitive, .anchored, .backwards])
+            let isGemini = name.lowercased().hasPrefix("gemini")
+            let rows = [("5h", "Session (5h)"), ("weekly", "Weekly")].compactMap { window, label -> UsageRow? in
+                guard let bucket = group.buckets?.first(where: { $0.window == window }),
+                    let remaining = bucket.remainingFraction
+                else { return nil }
+                let resetsAt = bucket.resetTime.flatMap(parseDate).flatMap { $0.timeIntervalSince1970 > 0 ? $0 : nil }
+                return UsageRow(
+                    label: isGemini ? label : "\(label) \(name)", percent: (1 - remaining) * 100, resetsAt: resetsAt)
+            }
+            return isGemini || rows.contains { $0.resetsAt != nil } ? rows : []
+        }
+        self.init(subscriptionType: nil, rows: rows, extraUsage: nil, credits: nil, resets: nil)
+    }
+}
+
+extension ProfileUsage {
     init(setupToken limits: UnifiedLimits, now: Date) {
         self.init(
             subscriptionType: nil, rows: limits.rows(now: now), extraUsage: limits.extraUsage, credits: nil,

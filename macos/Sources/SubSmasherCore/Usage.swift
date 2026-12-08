@@ -139,6 +139,8 @@ func fetchReport(for profile: Profile, trigger: RefreshTrigger) async -> Profile
             let token = try GrokAuth.resolve(cursorDir: cursorDir)
             let (usage, bankedResets) = try await GrokClient.fetch(token: token)
             result = .success(ProfileUsage(grok: usage, bankedResets: bankedResets))
+        } else if let agy = profile.values["agy"], !agy.isEmpty {
+            result = .success(ProfileUsage(gemini: try GeminiClient.fetch(agy: agy)))
         } else if let token = profile.values["setup_token"], !token.isEmpty {
             result = .success(try await SetupTokenProbes.usage(for: profile, token: token, trigger: trigger))
         } else {
