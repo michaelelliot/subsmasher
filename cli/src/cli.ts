@@ -11,10 +11,12 @@ import { resolveCredentials } from "./credentials";
 import {
   formatCodexProfile,
   formatError,
+  formatGeminiProfile,
   formatGrokProfile,
   formatProfile,
   formatSetupTokenProfile,
 } from "./format";
+import { fetchGeminiUsage } from "./gemini";
 import { fetchGrokUsage, resolveGrokBotToken, resolveGrokToken } from "./grok";
 import { probeModels, probeUsage } from "./setup-token";
 import { fetchUsage } from "./usage";
@@ -50,6 +52,10 @@ async function report(section: Section, label: string): Promise<Report> {
     );
     return { json: grok, text: formatGrokProfile(label, grok) };
   }
+  if (section.agy) {
+    const gemini = await fetchGeminiUsage(section.agy);
+    return { json: gemini, text: formatGeminiProfile(label, gemini) };
+  }
   if (section.setup_token) {
     const { report, limits } = await probeUsage(
       section.setup_token,
@@ -65,7 +71,7 @@ async function report(section: Section, label: string): Promise<Report> {
 const program = new Command()
   .name("subsmash")
   .description(
-    "Print Claude, ChatGPT (Codex) and Grok plan quota usage for accounts in an INI config file",
+    "Print Claude, ChatGPT (Codex), Grok and Gemini plan quota usage for accounts in an INI config file",
   )
   .option(
     "-c, --config <path>",
@@ -136,13 +142,15 @@ program
           ? `grok_bot_dir = ${section.grok_bot_dir}`
           : section.cursor_dir
             ? `cursor_dir = ${section.cursor_dir}`
-            : section.setup_token
-              ? "setup_token"
-              : section.oauth_token
-                ? "oauth_token"
-                : section.claude_config_dir
-                  ? `claude_config_dir = ${section.claude_config_dir}`
-                  : "(no credentials)";
+            : section.agy
+              ? `agy = ${section.agy}`
+              : section.setup_token
+                ? "setup_token"
+                : section.oauth_token
+                  ? "oauth_token"
+                  : section.claude_config_dir
+                    ? `claude_config_dir = ${section.claude_config_dir}`
+                    : "(no credentials)";
       console.log(`${name.padEnd(width)}  ${source}`);
     }
   });

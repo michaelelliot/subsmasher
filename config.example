@@ -16,6 +16,8 @@
 #                      "Grok Bot Safe Storage" keychain item (read-only); wins over cursor_dir
 #   cursor_dir         Cursor's data dir; shows Grok Bot usage for the Cursor account signed in there
 #                      instead, with the "Cursor Safe Storage" keychain item (read-only)
+#   agy                the Antigravity CLI's path, or `agy` to find it; shows the Gemini limits of the Google
+#                      account it's signed in to (`agy acp --login`), from `agy usage --json`
 
 [default]
 name = "Default"
@@ -35,3 +37,7 @@ codex_home = ~/.codex
 [grok]
 name = "Grok"
 grok_bot_dir = ~/Library/Application Support/Grok Bot
+
+[gemini]
+name = "Gemini"
+agy = ~/.local/bin/agy

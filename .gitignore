@@ -27,3 +27,4 @@ res
 *.bak
 *.eslintcache
 *.tsbuildinfo
+.sf/

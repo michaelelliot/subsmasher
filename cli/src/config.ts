@@ -53,3 +53,15 @@ export function expandHome(path: string): string {
   if (path.startsWith("~/")) return join(homedir(), path.slice(2));
   return path;
 }
+
+// `command` itself if it's a path, else where it is on PATH or in one of `installDirs`, which are
+// where its installers put it, for an app whose PATH is minimal.
+export function findCommand(
+  command: string,
+  installDirs: string[],
+): string | null {
+  const searchPath = [process.env.PATH, ...installDirs]
+    .filter(Boolean)
+    .join(":");
+  return Bun.which(expandHome(command), { PATH: searchPath });
+}

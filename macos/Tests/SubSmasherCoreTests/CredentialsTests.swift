@@ -25,7 +25,7 @@ struct CredentialsTests {
     }
 
     @Test func rejectsSectionWithoutCredentialKeys() {
-        #expect(throws: UsageError("section needs setup_token, claude_config_dir, oauth_token, codex_home, grok_bot_dir or cursor_dir")) {
+        #expect(throws: UsageError("section needs setup_token, claude_config_dir, oauth_token, codex_home, grok_bot_dir, cursor_dir or agy")) {
             try CredentialStore.resolve(Profile(id: "p"))
         }
     }

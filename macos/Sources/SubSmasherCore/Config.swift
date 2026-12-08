@@ -90,3 +90,10 @@ public func expandHome(_ path: String) -> String {
     if path.hasPrefix("~/") { return NSHomeDirectory() + path.dropFirst() }
     return path
 }
+
+/// The first executable `name` on PATH or in `installDirs`, which are where its installers put it. An app opened from
+/// Finder gets a minimal PATH, so the install locations matter there.
+func findCommand(_ name: String, installDirs: [String]) -> String? {
+    let dirs = (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":").map(String.init) + installDirs
+    return dirs.map { "\($0)/\(name)" }.first { FileManager.default.isExecutableFile(atPath: $0) }
+}

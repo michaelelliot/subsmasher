@@ -87,7 +87,8 @@ public enum CredentialStore {
         }
         guard let dir = profile.values["claude_config_dir"], !dir.isEmpty else {
             throw UsageError(
-                "section needs setup_token, claude_config_dir, oauth_token, codex_home, grok_bot_dir or cursor_dir")
+                "section needs setup_token, claude_config_dir, oauth_token, codex_home, grok_bot_dir, cursor_dir or agy"
+            )
         }
 
         let configDir = URL(fileURLWithPath: expandHome(dir)).standardizedFileURL.path
@@ -116,12 +117,9 @@ public enum CredentialStore {
     static func findClaude(claudePath: String?) -> String? {
         if let claudePath, !claudePath.isEmpty { return expandHome(claudePath) }
         let home = NSHomeDirectory()
-        let onPath = (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":").map { "\($0)/claude" }
-        let installed = [
-            "\(home)/.local/bin/claude", "\(home)/.claude/local/claude", "/opt/homebrew/bin/claude",
-            "/usr/local/bin/claude",
-        ]
-        return (onPath + installed).first { FileManager.default.isExecutableFile(atPath: $0) }
+        return findCommand(
+            "claude",
+            installDirs: ["\(home)/.local/bin", "\(home)/.claude/local", "/opt/homebrew/bin", "/usr/local/bin"])
     }
 
     /// Runs Claude Code's `/cost` command, which makes it refresh an expired access token and save the new one

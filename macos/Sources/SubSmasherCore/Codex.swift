@@ -60,7 +60,7 @@ private struct CodexResetCreditList: Decodable {
     let credits: [CodexResetCredit]
 }
 
-private let snakeCaseDecoder: JSONDecoder = {
+let snakeCaseDecoder: JSONDecoder = {
     let decoder = JSONDecoder()
     decoder.keyDecodingStrategy = .convertFromSnakeCase
     return decoder

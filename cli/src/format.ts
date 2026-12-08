@@ -1,6 +1,7 @@
 import { styleText } from "node:util";
 import type { CodexReport, CodexUsage } from "./codex";
 import type { Credentials } from "./credentials";
+import type { GeminiReport } from "./gemini";
 import type { GrokReport, GrokUsage } from "./grok";
 import { isLimited, isOverage, type UnifiedLimits } from "./setup-token";
 import type { ExtraUsage, Usage, UsageLimit } from "./usage";
@@ -297,6 +298,50 @@ export function formatGrokProfile(
     plan,
     grokRows(usage),
     resets ? [["Limit resets", resets]] : [],
+    now,
+  );
+}
+
+const GEMINI_WINDOWS = [
+  ["5h", "Session (5h)"],
+  ["weekly", "Weekly"],
+] as const;
+
+// Rows for the Gemini models' limits, labelled like other accounts' and always shown, and for
+// another group's, such as Claude and GPT, once some of it has been used.
+function geminiRows(report: GeminiReport): Row[] {
+  return (report.command?.data?.groups ?? []).flatMap((group) => {
+    const name = (group.name ?? "").replace(/ models$/i, "");
+    const isGemini = name.toLowerCase().startsWith("gemini");
+    const rows = GEMINI_WINDOWS.flatMap(([window, label]) => {
+      const bucket = group.buckets?.find((b) => b.window === window);
+      if (bucket?.remaining_fraction == null) return [];
+      return [
+        {
+          label: isGemini ? label : `${label} ${name}`,
+          percent: (1 - bucket.remaining_fraction) * 100,
+          resetsAt:
+            bucket.reset_time && Date.parse(bucket.reset_time) > 0
+              ? bucket.reset_time
+              : null,
+        },
+      ];
+    });
+    return isGemini || rows.some((r) => r.resetsAt) ? rows : [];
+  });
+}
+
+export function formatGeminiProfile(
+  name: string,
+  report: GeminiReport,
+  { now = Date.now(), color }: FormatOptions = {},
+): string {
+  return renderProfile(
+    painter(color),
+    name,
+    undefined,
+    geminiRows(report),
+    [],
     now,
   );
 }

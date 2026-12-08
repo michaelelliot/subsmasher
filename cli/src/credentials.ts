@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { homedir, tmpdir, userInfo } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { expandHome, type Section } from "./config";
+import { expandHome, findCommand, type Section } from "./config";
 
 export interface Credentials {
   token: string;
@@ -131,12 +131,7 @@ const CLAUDE_INSTALL_DIRS = [
 
 // Always an absolute path, so the child's PATH never gets a relative entry.
 function findClaude(claudePath?: string): string | null {
-  const searchPath = [process.env.PATH, ...CLAUDE_INSTALL_DIRS]
-    .filter(Boolean)
-    .join(":");
-  return Bun.which(claudePath ? expandHome(claudePath) : "claude", {
-    PATH: searchPath,
-  });
+  return findCommand(claudePath || "claude", CLAUDE_INSTALL_DIRS);
 }
 
 // Runs Claude Code's /cost command, which makes it refresh an expired access token and save the
@@ -187,7 +182,7 @@ export async function resolveCredentials(
     return { token: section.oauth_token, source: "oauth_token" };
   if (!section.claude_config_dir)
     throw new Error(
-      "section needs setup_token, claude_config_dir, oauth_token, codex_home, grok_bot_dir or cursor_dir",
+      "section needs setup_token, claude_config_dir, oauth_token, codex_home, grok_bot_dir, cursor_dir or agy",
     );
 
   const configDir = resolve(expandHome(section.claude_config_dir));
