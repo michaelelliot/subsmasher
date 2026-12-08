@@ -13,6 +13,7 @@ struct SubSmasherApp: App {
     var body: some Scene {
         MenuBarExtra {
             UsageMenuView(model: model)
+                .background(MenuWindowFit())
         } label: {
             Image(nsImage: model.menuBarImage)
             if let text = model.menuBarText {
